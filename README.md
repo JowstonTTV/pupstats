@@ -24,7 +24,7 @@ Built for **Ashita v4** on the **PhoenixXI** server (era-validated attachment da
 
 ## Installation
 
-1. Download `pupstats.zip` from the [Releases](../../releases) page.
+1. Download `pupstats.7z` from the [Releases](../../releases) page.
 2. Extract it so the files land in `<Ashita>\addons\pupstats\`:
    - `pupstats.lua`
    - `PupData.lua`
