@@ -1,0 +1,7 @@
+*.zip
+*.7z
+*.bak
+*.log
+__pycache__/
+.vscode/
+Thumbs.db
