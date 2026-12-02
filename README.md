@@ -48,16 +48,6 @@ Drag the display with the mouse to move it. Position is saved.
 | `/pupstats repair <0-100>` | Your Repair Potency % from gear (default 0; scales oil regen) |
 | `/pupstats debug` | Print category/param of your own actions (to verify Repair detection) |
 
-## Regenerating PupData.lua
-
-`PupData.lua` is generated, do not edit it by hand. To rebuild it from the source tables:
-
-```
-pip install lupa
-python build_pupdata.py
-```
-
-This reads `PUP-Attachments.lua` and `PUP-Map.lua` from the same folder and writes `PupData.lua`.
 
 ## Known limitations
 
