@@ -9,6 +9,8 @@ Built for **Ashita v4** on the **PhoenixXI** server (era-validated attachment da
 <!-- Replace these with your own images in the images/ folder -->
 ![Normal mode](images/normal.png)
 ![Compact mode](images/compact.png)
+![Minimal mode](images/minimal.png)
+
 
 ## Features
 
