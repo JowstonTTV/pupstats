@@ -43,7 +43,7 @@ Drag the display with the mouse to move it. Position is saved.
 |---------|-------------|
 | `/pupstats` | Show / hide the display |
 | `/pupstats print` | Print totals to chat |
-| `/pupstats mode [normal\|compact]` | Switch layout (no argument toggles) |
+| `/pupstats mode [normal\|compact\|minimal]` | Switch layout (no argument toggles) |
 | `/pupstats sections` | Toggle the Offense/Magic/Defense headings (normal mode) |
 | `/pupstats size <6-40>` | Font size (default 12) |
 | `/pupstats lock` | Lock / unlock dragging |
