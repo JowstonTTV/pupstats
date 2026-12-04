@@ -8,7 +8,8 @@ addon.link    = ''
 -- Drag the display with the mouse (position is saved).
 -- Commands: /pupstats                 show / hide
 --           /pupstats print           print totals to chat
---           /pupstats mode [normal|compact]   switch layout (no argument toggles)
+--           /pupstats mode [normal|compact|minimal]   switch layout (no argument cycles)
+--                             minimal = icon + value rows; needs addons\pupstats\icons\<name>_64.png
 --           /pupstats sections        toggle Offense/Magic/Defense headings (normal mode)
 --           /pupstats size <n>        font size (default 12)
 --           /pupstats lock            lock / unlock dragging
@@ -19,6 +20,9 @@ require('common')
 local chat     = require('chat')
 local fonts    = require('fonts')
 local settings = require('settings')
+local imgui    = require('imgui')
+local ffi      = require('ffi')
+local d3d8     = require('d3d8')
 
 local base   = addon.path or ('%saddons\\pupstats\\'):format(AshitaCore:GetInstallPath())
 local Data   = dofile(base .. 'PupData.lua')
@@ -34,6 +38,7 @@ local defaults = T{
         background = T{ visible = true, color = 0xC0101418 },
     },
     mode      = 'normal',
+    minpos    = T{ x = 40, y = 240 },
     repairPotency = 0,
     sections  = true,
 }
@@ -150,6 +155,66 @@ ashita.events.register('packet_in', 'pupstats_in', function(e)
     dirty = true
 end)
 
+-- ===== minimal mode: borderless imgui panel, tinted icon + value per row =====
+local ICON_DIR = base .. 'icons\\'
+local tex  = {}
+local minX, minY = nil, nil
+
+local function iconTex(name)
+    local t = tex[name]
+    if t ~= nil then return t end
+    local ok, res = pcall(function()
+        local ptr = ffi.new('IDirect3DTexture8*[1]')
+        local hr = ffi.C.D3DXCreateTextureFromFileA(d3d8.get_device(), ICON_DIR .. name .. '_64.png', ptr)
+        if hr ~= ffi.C.S_OK then return false end
+        return d3d8.gc_safe_release(ffi.cast('IDirect3DTexture8*', ptr[0]))
+    end)
+    tex[name] = (ok and res) or false
+    return tex[name]
+end
+
+local function winPos()
+    local a, b = imgui.GetWindowPos()
+    if type(a) == 'table' then return a[1] or a.x, a[2] or a.y end
+    return a, b
+end
+
+local function drawMinimal()
+    local flags = bit.bor(ImGuiWindowFlags_NoDecoration, ImGuiWindowFlags_AlwaysAutoResize,
+        ImGuiWindowFlags_NoFocusOnAppearing, ImGuiWindowFlags_NoNav, ImGuiWindowFlags_NoSavedSettings)
+    if cfg.font.locked then flags = bit.bor(flags, ImGuiWindowFlags_NoMove) end
+    imgui.SetNextWindowBgAlpha(0.75)
+    imgui.SetNextWindowPos({ cfg.minpos.x, cfg.minpos.y }, ImGuiCond_Once)
+    if imgui.Begin('pupstats_minimal', true, flags) then
+        local fh = cfg.font.font_height or 12
+        if imgui.SetWindowFontScale then imgui.SetWindowFontScale(fh / 13) end
+        local px = math.floor((fh + 6) * 1.2 + 0.5)
+        local m = View.minimal(Data, result, state)
+        if not m then
+            imgui.TextColored({ 0.42, 0.42, 0.42, 1 }, 'waiting for automaton data...')
+        else
+            for i, h in ipairs(m.head) do
+                if i > 1 then imgui.SameLine() end
+                imgui.TextColored(h[2], h[1])
+            end
+            for _, r in ipairs(m.rows) do
+                local t = iconTex(r[1])
+                if t then
+                    imgui.Image(tonumber(ffi.cast('uint32_t', t)), { px, px }, { 0, 0 }, { 1, 1 }, r[3])
+                    imgui.SameLine(0, 6)
+                else
+                    imgui.TextColored(r[3], ('%-5s'):format(r[1]))
+                    imgui.SameLine()
+                end
+                imgui.TextColored(r[3], r[2])
+            end
+            if #m.rows == 0 then imgui.TextColored({ 0.42, 0.42, 0.42, 1 }, 'no attachment effects') end
+        end
+        minX, minY = winPos()
+    end
+    imgui.End()
+end
+
 ashita.events.register('d3d_present', 'pupstats_present', function()
     if font == nil then return end
 
@@ -175,6 +240,11 @@ ashita.events.register('d3d_present', 'pupstats_present', function()
             end
         end
 
+        if minX and (math.floor(minX) ~= cfg.minpos.x or math.floor(minY) ~= cfg.minpos.y) then
+            cfg.minpos.x, cfg.minpos.y = math.floor(minX), math.floor(minY)
+            settings.save()
+        end
+
         -- remember where the user dragged it
         if cfg.font.position_x ~= font.position_x or cfg.font.position_y ~= font.position_y then
             cfg.font.position_x, cfg.font.position_y = font.position_x, font.position_y
@@ -184,7 +254,9 @@ ashita.events.register('d3d_present', 'pupstats_present', function()
 
     if repair and now >= nextTimer then nextTimer = now + 1; dirty = true end   -- countdown
     if dirty then refresh() end
-    font.visible = enabled and isPup()
+    local show = enabled and isPup()
+    font.visible = show and cfg.mode ~= 'minimal'
+    if show and cfg.mode == 'minimal' then drawMinimal() end
 end)
 
 ashita.events.register('command', 'pupstats_cmd', function(e)
@@ -197,7 +269,9 @@ ashita.events.register('command', 'pupstats_cmd', function(e)
         enabled = not enabled
     elseif sub == 'mode' then
         local m = (args[3] or ''):lower()
-        if m ~= 'normal' and m ~= 'compact' then m = (cfg.mode == 'compact') and 'normal' or 'compact' end
+        if m ~= 'normal' and m ~= 'compact' and m ~= 'minimal' then
+            m = (cfg.mode == 'normal') and 'compact' or ((cfg.mode == 'compact') and 'minimal' or 'normal')
+        end
         cfg.mode = m; dirty = true; settings.save()
         say('mode: ' .. m)
     elseif sub == 'repair' then
@@ -230,6 +304,6 @@ ashita.events.register('command', 'pupstats_cmd', function(e)
         for _, line in ipairs(Engine.format(result)) do say('  ' .. line) end
         for _, n in ipairs(result.notes) do say('  ! ' .. n) end
     else
-        say('commands: (none)=show/hide, print, mode [normal|compact], sections, size <n>, lock, repair <pct>, debug')
+        say('commands: (none)=show/hide, print, mode [normal|compact|minimal], sections, size <n>, lock, repair <pct>, debug')
     end
 end)

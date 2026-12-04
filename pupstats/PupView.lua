@@ -206,6 +206,72 @@ local function renderCompact(Data, res, state)
     return table.concat(out, '\n')
 end
 
+-- minimal mode data: icon rows for an imgui renderer (no text layout here)
+local function fl(hex)
+    local a = tonumber(hex:sub(1, 2), 16) / 255
+    local r = tonumber(hex:sub(3, 4), 16) / 255
+    local g = tonumber(hex:sub(5, 6), 16) / 255
+    local b = tonumber(hex:sub(7, 8), 16) / 255
+    return { r, g, b, a }
+end
+
+-- icon, main mod, optional secondary { mod, prefix }, tint
+local MIN_ROWS = {
+    { 'atk',   'Attack %',          nil,                           'FFFF7359' },
+    { 'ratk',  'Ranged Attack %',   nil,                           'FFFF7359' },
+    { 'acc',   'Accuracy',          nil,                           'FFF2D27A' },
+    { 'racc',  'Ranged Accuracy',   nil,                           'FFF2D27A' },
+    { 'da',    'Double Attack %',   nil,                           'FFFF7359' },
+    { 'crit',  'Critical Hit Rate %', nil,                         'FFFF7359' },
+    { 'stp',   'Store TP',          nil,                           'FFFFE666' },
+    { 'haste', 'Gear Haste %',      { 'Magic Haste %', 'm' },      'FF99FFB3' },
+    { 'magic', 'Magic Attack Bonus', nil,                          'FFBF8CE6' },
+    { 'macc',  'Magic Accuracy',    nil,                           'FFBF8CE6' },
+    { 'def',   'Defense %',         nil,                           'FF99D9FF' },
+    { 'eva',   'Evasion',           nil,                           'FF99D9FF' },
+    { 'hp',    'Max HP %',          nil,                           'FF7FE08A' },
+    { 'regen', 'Regen / tick',      nil,                           'FF7FE08A' },
+    { 'mp',    'Max MP %',          nil,                           'FF7399FF' },
+}
+
+local function minVal(mod, v)
+    if mod:sub(-2) == ' %' then return num(v) .. '%' end
+    return num(v)
+end
+
+-- returns nil until data exists; else { head = {{text,color}}, rows = {{icon,text,color}} }
+function View.minimal(Data, res, state)
+    if not res or not state then return nil end
+    local head = {}
+    if state.overdrive then head[#head + 1] = { 'OD', fl(C.warn) } end
+    if state.overload  then head[#head + 1] = { 'OVERLOAD', fl('FFFF4D4D') } end
+    for _, el in ipairs(Data.Elements) do
+        local n = state.maneuvers and state.maneuvers[el]
+        if n then head[#head + 1] = { ('%s %d'):format(el, n), fl(ELEMENT[el]) } end
+    end
+    for _, stat in ipairs(STAT_ORDER) do
+        local b = res.maneuverBonus[stat]
+        if b then head[#head + 1] = { ('%s%+d'):format(stat, b), fl(ELEMENT[STAT_ELEMENT[stat]]) } end
+    end
+    local rows = {}
+    for _, r in ipairs(MIN_ROWS) do
+        local main = res.mods[r[2]]
+        local sec  = r[3] and res.mods[r[3][1]]
+        if main ~= nil or sec ~= nil then
+            local t = main ~= nil and minVal(r[2], main) or ''
+            if sec ~= nil then
+                t = t .. (t ~= '' and ' ' or '') .. r[3][2] .. minVal(r[3][1], sec)
+            end
+            if r[1] == 'regen' then
+                t = t .. '/t'
+                if res.repair then t = t .. (' (oil %ds)'):format(res.repair.remaining or 0) end
+            end
+            rows[#rows + 1] = { r[1], t, fl(r[4]) }
+        end
+    end
+    return { head = head, rows = rows }
+end
+
 -- opts: mode ('normal'|'compact'), sections (bool, headings in normal mode)
 function View.render(Data, res, state, opts)
     opts = opts or {}
